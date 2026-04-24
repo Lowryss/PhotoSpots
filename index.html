@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhotoSpots - Comunidade de Fotografia</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+    
+    <style>
+        :root {
+            --bg-color: #050505; --bg-alt: #0a0a0a;
+            --panel-bg: rgba(20, 20, 20, 0.7); --card-bg: rgba(30, 30, 30, 0.6);
+            --card-hover: rgba(45, 45, 45, 0.8); --text-main: #FFFFFF;
+            --text-muted: #888888; --accent: #E8386D;
+            --border: rgba(255, 255, 255, 0.08); --radius: 16px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Outfit', sans-serif; background-color: var(--bg-color); color: var(--text-main); overflow-x: hidden; scroll-behavior: smooth; }
+
+        h1, h2, h3 { line-height: 1.2; }
+        .title { font-size: 4rem; font-weight: 800; letter-spacing: -1.5px; margin-bottom: 1rem; }
+        .title span { color: var(--accent); }
+        .subtitle { font-size: 1.2rem; color: var(--text-muted); font-weight: 300; max-width: 600px; margin-bottom: 2rem; }
+        .section-title { font-size: 2.5rem; font-weight: 700; margin-bottom: 2rem; letter-spacing: -1px; text-align: center; }
+
+        /* Estados iniciais para GSAP */
+        .gsap-reveal, .gsap-stagger, .map-sidebar, .map-container { opacity: 0; visibility: hidden; }
+        .hero-text, .nav-anim, .img-1, .img-2 { opacity: 0; visibility: hidden; }
+
+
+        nav {
+            position: fixed; top: 0; width: 100%; padding: 20px 40px;
+            background: rgba(5, 5, 5, 0.8); backdrop-filter: blur(10px); z-index: 9999;
+            display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border);
+        }
+        .logo { font-size: 1.5rem; font-weight: 700; cursor: pointer; }
+        .logo span { color: var(--accent); }
+        .nav-links { display: flex; gap: 2rem; }
+        .nav-links a { color: var(--text-main); text-decoration: none; font-weight: 500; font-size: 0.9rem; transition: color 0.3s; }
+        .nav-links a:hover { color: var(--accent); }
+        .btn { background: var(--accent); color: #fff; padding: 10px 24px; border-radius: 30px; text-decoration: none; font-weight: 600; border: none; cursor: pointer; display: inline-block; transition: all 0.3s; }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(232, 56, 109, 0.4); }
+        .btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); padding: 10px 24px; border-radius: 30px; text-decoration: none; font-weight: 600; display: inline-block; transition: all 0.3s; }
+        .btn-outline:hover { background: var(--accent); color: #fff; }
+
+        .mobile-menu-btn { display: none; background: none; border: none; color: #fff; font-size: 1.8rem; cursor: pointer; }
+        
+        @media (max-width: 900px) {
+            .nav-links { display: none; flex-direction: column; position: absolute; top: 100%; left: 0; width: 100%; background: rgba(5,5,5,0.95); padding: 20px; gap: 15px; border-bottom: 1px solid var(--border); }
+            .nav-links.active { display: flex; }
+            .mobile-menu-btn { display: block; }
+            .hero-images { display: none; }
+            .title { font-size: 3rem; }
+            .filters-grid { grid-template-columns: 1fr; }
+            .map-section { flex-direction: column; height: auto; }
+            .map-sidebar { width: 100%; height: 50vh; order: 2; border-right: none; border-top: 1px solid var(--border); }
+            .map-container { height: 50vh; order: 1; }
+        }
+
+        .star-rating span { font-size: 2rem; cursor: pointer; color: #444; transition: 0.2s; }
+        .star-rating span.active, .star-rating span:hover, .star-rating span:hover ~ span { color: #FFD700; }
+        .star-rating { display: flex; flex-direction: row-reverse; justify-content: flex-end; }
+
+        .hero { min-height: 100vh; display: flex; align-items: center; padding: 100px 5%; position: relative; background: radial-gradient(circle at 80% 50%, rgba(232, 56, 109, 0.15) 0%, transparent 50%); }
+        .hero-content { max-width: 800px; position: relative; z-index: 2; }
+        .hero-images { position: absolute; right: 5%; top: 20%; width: 40%; height: 60%; }
+        .hero-img { position: absolute; border-radius: var(--radius); box-shadow: 0 20px 40px rgba(0,0,0,0.5); object-fit: cover; }
+        .img-1 { width: 300px; height: 400px; right: 100px; top: 0; z-index: 2; }
+        .img-2 { width: 250px; height: 350px; right: 0; top: 100px; z-index: 1; filter: brightness(0.7); }
+
+        .filters-sec { padding: 80px 5%; background: var(--bg-alt); }
+        .filters-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+        .filter-box { background: var(--card-bg); padding: 30px; border-radius: var(--radius); border: 1px solid var(--border); }
+        .color-palette { display: flex; flex-wrap: wrap; gap: 10px; }
+        .color-btn { width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.2s; }
+        .color-btn:hover, .color-btn.active { transform: scale(1.15); border-color: #fff; }
+        .style-tags { display: flex; flex-wrap: wrap; gap: 10px; }
+        .tag { background: rgba(255,255,255,0.05); padding: 8px 16px; border-radius: 20px; font-size: 0.85rem; cursor: pointer; border: 1px solid var(--border); transition: all 0.2s; color: #fff;}
+        .tag:hover, .tag.active { background: var(--accent); border-color: var(--accent); }
+        .clear-filters { margin-top: 15px; font-size: 0.8rem; color: var(--accent); cursor: pointer; display: none; text-decoration: underline; }
+
+        .map-section { height: 100vh; display: flex; position: relative; transition: all 0.5s; }
+        .map-section.focus-mode .map-sidebar { display: none !important; }
+        .map-section.focus-mode .map-container { width: 100vw; }
+        
+        .map-sidebar { width: 450px; background: var(--panel-bg); backdrop-filter: blur(20px); border-right: 1px solid var(--border); display: flex; flex-direction: column; z-index: 10; transition: all 0.3s; }
+        .map-sidebar-header { padding: 30px; border-bottom: 1px solid var(--border); }
+        .spots-list { flex-grow: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        .spots-list::-webkit-scrollbar { width: 6px; }
+        .spots-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        
+        .spot-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px; cursor: pointer; transition: all 0.3s; display: grid; grid-template-columns: 80px 1fr; gap: 15px; align-items: center; }
+        .spot-card:hover { background: var(--card-hover); border-color: rgba(255,255,255,0.2); transform: translateX(5px); }
+        .spot-img { width: 80px; height: 80px; border-radius: 10px; object-fit: cover; }
+        .rating { color: #FFD700; font-size: 0.8rem; margin-bottom: 5px; }
+        .palette { display: flex; gap: 5px; margin-top: 8px; }
+        .color-dot { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .spot-card-actions { display: flex; gap: 15px; margin-top: 12px; }
+        .action-btn { background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px; cursor: pointer; color: #fff; display: flex; align-items: center; gap: 5px; transition: all 0.2s; font-family: 'Outfit'; }
+        .action-btn:hover { background: rgba(255,255,255,0.15); transform: translateY(-2px); }
+        .action-btn.liked { color: var(--accent); border-color: var(--accent); }
+        
+        .featured-spot { background: linear-gradient(135deg, rgba(232, 56, 109, 0.15) 0%, rgba(0,0,0,0) 100%); border: 1px solid var(--accent); border-radius: var(--radius); padding: 20px; margin: 20px; position: relative; cursor: pointer; transition: all 0.3s; }
+        .featured-spot:hover { border-color: #fff; transform: translateY(-2px); }
+        .featured-badge { position: absolute; top: 10px; right: 10px; background: var(--accent); font-size: 0.7rem; padding: 4px 10px; border-radius: 20px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+        
+        /* Toasts & UI Elements */
+        .toast-container { position: fixed; bottom: 30px; right: 30px; z-index: 99999; display: flex; flex-direction: column; gap: 10px; }
+        .toast { background: rgba(30, 30, 30, 0.95); border-left: 4px solid var(--accent); padding: 15px 25px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-weight: 500; display: flex; align-items: center; gap: 10px; backdrop-filter: blur(10px); color: #fff; }
+        
+        .map-toggle { position: absolute; top: 20px; right: 20px; z-index: 1000; background: var(--panel-bg); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 8px; padding: 5px; display: flex; gap: 5px; }
+        .toggle-btn { background: transparent; border: none; color: var(--text-muted); padding: 8px 15px; border-radius: 6px; cursor: pointer; font-family: 'Outfit'; font-weight: 600; transition: 0.3s; }
+        .toggle-btn.active { background: var(--accent); color: #fff; }
+
+        .map-container { flex-grow: 1; position: relative; }
+        #map { width: 100%; height: 100%; background: #000; }
+        .custom-marker { background: none; border: none; }
+        .marker-pin { width: 34px; height: 34px; border-radius: 50%; background-size: cover; background-position: center; border: 3px solid #fff; box-shadow: 0 4px 15px rgba(0,0,0,0.6); transition: transform 0.3s; }
+        .custom-marker:hover .marker-pin { transform: scale(1.2); border-color: var(--accent); z-index: 1000!important; }
+
+        .add-section { padding: 100px 5%; background: var(--bg-color); }
+        .add-container { max-width: 800px; margin: 0 auto; background: var(--card-bg); padding: 40px; border-radius: var(--radius); border: 1px solid var(--border); }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-size: 0.9rem; color: var(--text-muted); }
+        .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 12px 15px; background: rgba(0,0,0,0.5); border: 1px solid var(--border); border-radius: 8px; color: #fff; font-family: 'Outfit'; }
+        
+        /* Modal Details */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); z-index: 10000; display: none; justify-content: center; align-items: center; opacity: 0; }
+        .modal-content { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); width: 90%; max-width: 600px; max-height: 90vh; overflow-y: auto; position: relative; padding: 30px; transform: translateY(30px); }
+        .modal-close { position: absolute; top: 15px; right: 15px; background: rgba(255,255,255,0.1); border: none; color: #fff; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 1.2rem; transition: background 0.3s; }
+        .modal-close:hover { background: var(--accent); }
+        .modal-img { width: 100%; height: 250px; object-fit: cover; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border); }
+        .modal-style-tag { display: inline-block; background: var(--accent); padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; margin-bottom: 15px; }
+        .modal-comments { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px; }
+        .comment { background: rgba(0,0,0,0.4); padding: 15px; border-radius: 8px; margin-bottom: 10px; font-size: 0.9rem; }
+        .comment-header { display: flex; justify-content: space-between; margin-bottom: 5px; }
+        .comment-author { font-weight: 600; color: var(--accent); }
+        
+        /* Custom Cursor */
+        .cursor-dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; position: fixed; pointer-events: none; z-index: 999999; transform: translate(-50%, -50%); }
+        .cursor-ring { width: 30px; height: 30px; border: 2px solid var(--accent); border-radius: 50%; position: fixed; pointer-events: none; z-index: 999998; transform: translate(-50%, -50%); transition: width 0.2s, height 0.2s, border-color 0.2s; }
+        @media (max-width: 900px) { .cursor-dot, .cursor-ring { display: none !important; } }
+
+        /* Lightbox */
+        .lightbox { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.95); z-index: 1000000; display: none; justify-content: center; align-items: center; opacity: 0; backdrop-filter: blur(15px); cursor: zoom-out; }
+        .lightbox img { max-width: 90%; max-height: 90vh; border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.8); }
+        
+        /* Context Menu & Preloader */
+        .menu-item:hover { background: var(--accent); transform: translateX(5px); }
+        #flashOverlay { position: fixed; top:0; left:0; width:100vw; height:100vh; background:#fff; z-index:99999999; display:none; opacity:0; pointer-events:none; mix-blend-mode: overlay; }
+    </style>
+</head>
+<body>
+    <div id="flashOverlay"></div>
+    
+    <!-- Preloader -->
+    <div id="preloader" style="position:fixed; top:0; left:0; width:100vw; height:100vh; background:#050505; z-index:9999999; display:flex; justify-content:center; align-items:center; flex-direction:column;">
+        <h1 style="color:var(--text-main); font-family:'Outfit'; font-size:3.5rem; letter-spacing: 2px; margin-bottom: 15px;">Photo<span style="color:var(--accent);">Spots</span></h1>
+        <div style="width: 250px; height: 3px; background: rgba(255,255,255,0.1); border-radius: 5px; overflow:hidden;">
+            <div id="loaderBar" style="height:100%; width:0%; background:var(--accent); border-radius: 5px;"></div>
+        </div>
+        <p style="color:var(--text-muted); font-size: 0.8rem; margin-top: 15px; text-transform: uppercase; letter-spacing: 2px;">Carregando Mapa...</p>
+    </div>
+
+    <!-- Custom Context Menu -->
+    <div id="customContextMenu" style="position:fixed; background:rgba(15,15,15,0.95); backdrop-filter:blur(10px); border:1px solid var(--border); border-radius:12px; padding:8px; display:none; z-index:999999; box-shadow:0 15px 40px rgba(0,0,0,0.8); width:220px; font-family:'Outfit'; font-size:0.9rem;">
+        <div class="menu-item" id="menuAddSpot" style="padding:12px 15px; cursor:pointer; color:#fff; border-radius:8px; transition:0.2s; display:flex; align-items:center; gap:10px;">📸 Adicionar Spot Aqui</div>
+        <div class="menu-item" id="menuCopyCoords" style="padding:12px 15px; cursor:pointer; color:#fff; border-radius:8px; transition:0.2s; display:flex; align-items:center; gap:10px;">📍 Copiar Coordenadas</div>
+        <div style="height:1px; background:var(--border); margin: 5px 0;"></div>
+        <div class="menu-item" id="menuRecenter" style="padding:12px 15px; cursor:pointer; color:#fff; border-radius:8px; transition:0.2s; display:flex; align-items:center; gap:10px;">🎯 Centralizar Mapa</div>
+    </div>
+    <div class="cursor-dot"></div>
+    <div class="cursor-ring"></div>
+    
+    <div class="lightbox" id="lightbox">
+        <img src="" id="lightboxImg">
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <nav class="nav-anim">
+        <div class="logo" onclick="window.scrollTo(0,0)">Photo<span>Spots</span></div>
+        <button class="mobile-menu-btn" id="mobileMenuBtn">☰</button>
+        <div class="nav-links" id="navLinks">
+            <a href="#hero">Início</a>
+            <a href="#filtros">Filtros</a>
+            <a href="#mapa">Mapa</a>
+            <a href="#" id="openProfileBtn" class="btn-outline">Meu Perfil</a>
+            <a href="#cadastrar" class="btn">Cadastrar Spot</a>
+        </div>
+    </nav>
+
+    <section class="hero" id="hero">
+        <div class="hero-content">
+            <h1 class="title hero-text">O mapa definitivo para <br><span>Fotógrafos.</span></h1>
+            <p class="subtitle hero-text">Descubra os melhores locais para fotografar na sua cidade. Explore por paleta de cores, estilo fotográfico e veja avaliações da comunidade.</p>
+            <div class="hero-text"><a href="#mapa" class="btn" style="padding: 15px 30px; font-size: 1.1rem;">Explorar o Mapa</a></div>
+        </div>
+        <div class="hero-images">
+            <img src="https://images.unsplash.com/photo-1555448248-2571daf6344b?auto=format&fit=crop&w=400&q=80" class="hero-img img-1">
+            <img src="https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=400&q=80" class="hero-img img-2">
+        </div>
+    </section>
+
+    <section class="filters-sec" id="filtros">
+        <h2 class="section-title gsap-reveal">Encontre a Vibe Perfeita</h2>
+        <div class="filters-grid">
+            <div class="filter-box gsap-stagger">
+                <h3>Paleta de Cores</h3>
+                <div class="color-palette" id="colorFilters">
+                    <div class="color-btn gsap-color" style="background: #FF0055;" data-color="#FF0055"></div>
+                    <div class="color-btn gsap-color" style="background: #00FFFF;" data-color="#00FFFF"></div>
+                    <div class="color-btn gsap-color" style="background: #FFD700;" data-color="#FFD700"></div>
+                    <div class="color-btn gsap-color" style="background: #2E472D;" data-color="#2E472D"></div>
+                    <div class="color-btn gsap-color" style="background: #0A0A0A;" data-color="#0A0A0A"></div>
+                    <div class="color-btn gsap-color" style="background: #D4A373;" data-color="#D4A373"></div>
+                </div>
+                <div class="clear-filters" id="clearColorFilter">Limpar filtro de cor</div>
+            </div>
+            <div class="filter-box gsap-stagger" style="transition-delay: 0.1s;">
+                <h3>Estilos Fotográficos</h3>
+                <div class="style-tags" id="styleFilters">
+                    <button class="tag" data-style="Cyberpunk">Cyberpunk</button>
+                    <button class="tag" data-style="Urbano">Urbano</button>
+                    <button class="tag" data-style="Natureza">Natureza</button>
+                    <button class="tag" data-style="Vintage">Vintage</button>
+                    <button class="tag" data-style="Arquitetura">Arquitetura</button>
+                </div>
+                <div class="clear-filters" id="clearStyleFilter">Limpar filtro de estilo</div>
+                
+                <div style="margin-top: 25px; border-top: 1px solid var(--border); padding-top: 20px;">
+                    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                        <input type="checkbox" id="showSavedOnly" style="width: 18px; height: 18px; accent-color: var(--accent);">
+                        <span style="font-weight: 500;">Mostrar apenas Meus Salvos 📌</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="map-section" id="mapa">
+        <aside class="map-sidebar scroll-slide-right">
+            <div class="map-sidebar-header">
+                <h2>Spots Encontrados</h2>
+                <div style="display: flex; gap: 10px; margin-top: 15px;">
+                    <input type="text" id="searchInput" placeholder="Buscar por nome ou detalhe..." style="flex-grow: 1; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,0.5); color: #fff; font-family: 'Outfit';">
+                    <button class="btn" id="nearMeBtn" title="Locais próximos a mim" style="padding: 10px 15px; border-radius: 8px;">📍</button>
+                </div>
+                <p id="spotsCount" style="color:var(--text-muted); font-size: 0.9rem; margin-top: 10px;">Carregando...</p>
+            </div>
+            <div id="featuredSpotContainer"></div>
+            <div class="spots-list" id="spotsList"></div>
+        </aside>
+        <div class="map-container scroll-fade">
+            <div class="map-controls-left" style="position: absolute; top: 20px; left: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 10px;">
+                <button class="action-btn" id="focusModeBtn" style="background: var(--panel-bg); backdrop-filter: blur(10px);">⛶ Expandir</button>
+                <button class="action-btn" id="recenterBtn" style="background: var(--panel-bg); backdrop-filter: blur(10px);">🎯 Visão Geral</button>
+            </div>
+            <div class="map-toggle">
+                <button class="toggle-btn active" id="btnDarkMap">Mapa Noturno</button>
+                <button class="toggle-btn" id="btnSatMap">Visão Satélite</button>
+            </div>
+            <div id="map"></div>
+        </div>
+    </section>
+
+    <section class="add-section" id="cadastrar">
+        <h2 class="section-title gsap-reveal">Contribua com a Comunidade</h2>
+        <div class="add-container gsap-reveal">
+            <h3 style="margin-bottom: 20px;">Cadastrar Novo Spot</h3>
+            <form id="addForm">
+                <div class="form-group">
+                    <label>Nome do Local</label>
+                    <input type="text" id="newName" placeholder="Ex: Beco do Batman" required>
+                </div>
+                <div class="form-group" style="position: relative;">
+                    <label>URL da Imagem (Link direto)</label>
+                    <input type="url" id="newImage" placeholder="Cole o link de uma imagem aqui..." required>
+                    <img id="imagePreview" src="" style="width: 100%; height: 200px; object-fit: cover; border-radius: 12px; margin-top: 15px; display: none; border: 1px solid var(--border); box-shadow: 0 10px 20px rgba(0,0,0,0.5);">
+                </div>
+                
+                <div class="form-group">
+                    <label>Localização Exata no Mapa</label>
+                    <button type="button" class="action-btn" id="openPickerBtn" style="width: 100%; justify-content: center; padding: 12px; font-size: 1rem; border-color: var(--accent);">📍 Abrir Mapa e Escolher Local</button>
+                    <input type="hidden" id="newLat" value="">
+                    <input type="hidden" id="newLng" value="">
+                    <div id="locationPreview" style="font-size: 0.9rem; color: #FFD700; margin-top: 8px; text-align: center; font-weight: 600;">Nenhum local selecionado.</div>
+                </div>
+
+                <div class="form-group">
+                    <label>Descrição e Dicas (Luz, Segurança, Melhores Horários)</label>
+                    <textarea id="newDesc" rows="3" placeholder="Ex: Fica lindo no pôr do sol. Recomendo ir acompanhado..." required></textarea>
+                </div>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="form-group">
+                        <label>Estilo Fotográfico Predominante</label>
+                        <select id="newStyle">
+                            <option value="Urbano">Urbano</option>
+                            <option value="Natureza">Natureza</option>
+                            <option value="Cyberpunk">Cyberpunk</option>
+                            <option value="Vintage">Vintage</option>
+                            <option value="Arquitetura">Arquitetura</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Sua Nota</label>
+                        <div class="star-rating" id="starRating">
+                            <span data-val="5">★</span><span data-val="4">★</span><span data-val="3">★</span><span data-val="2">★</span><span data-val="1">★</span>
+                        </div>
+                        <input type="hidden" id="newRating" value="5">
+                    </div>
+                </div>
+
+                <!-- Configurações EXIF -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-top: 15px; margin-bottom: 20px;">
+                    <div class="form-group">
+                        <label>Câmera / Lente</label>
+                        <input type="text" id="newCamera" placeholder="Ex: Sony A7III + 35mm" style="font-size: 0.85rem; padding: 10px;">
+                    </div>
+                    <div class="form-group">
+                        <label>Abertura</label>
+                        <input type="text" id="newAperture" placeholder="Ex: f/1.8" style="font-size: 0.85rem; padding: 10px;">
+                    </div>
+                    <div class="form-group">
+                        <label>ISO / Tempo</label>
+                        <input type="text" id="newIso" placeholder="Ex: ISO 100, 1/200s" style="font-size: 0.85rem; padding: 10px;">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn" style="width: 100%; padding: 15px; font-size: 1.1rem;">Publicar Spot na Comunidade</button>
+            </form>
+        </div>
+    </section>
+
+    <!-- Modal Perfil -->
+    <div class="modal-overlay" id="profileModal">
+        <div class="modal-content" style="max-width: 800px;">
+            <button class="modal-close" id="closeProfileModal">&times;</button>
+            <div style="display: flex; gap: 30px; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 20px;">
+                <img src="https://ui-avatars.com/api/?name=Você&background=E8386D&color=fff&size=100" style="border-radius: 50%;">
+                <div>
+                    <h2>Fotógrafo(a) Pro</h2>
+                    <p style="color: var(--text-muted);">Membro desde Abr 2026</p>
+                    <div style="display: flex; gap: 20px; margin-top: 10px;">
+                        <div><strong style="color: var(--accent); font-size: 1.2rem;" id="userSpotsCount">0</strong> Spots</div>
+                        <div><strong style="color: var(--accent); font-size: 1.2rem;" id="userLikesCount">0</strong> Likes Recebidos</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div style="background: rgba(232, 56, 109, 0.1); border: 1px dashed var(--accent); border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                <h3 style="margin-bottom: 10px; display:flex; align-items:center; gap: 10px;">🤖 Opensquad AI <span style="background: var(--accent); font-size: 0.6rem; padding: 3px 8px; border-radius: 10px;">BETA</span></h3>
+                <p style="font-size: 0.9rem; margin-bottom: 15px; color: #ccc;">Ative seu Agente Autônomo para varrer o Instagram e o Pinterest atrás de fotos da sua região e cadastrá-las automaticamente no mapa junto com a paleta de cores.</p>
+                <button class="btn" id="startSquadBtn" style="width: 100%; display: flex; justify-content: center; align-items: center; gap: 10px;">🚀 Iniciar Varredura Automática</button>
+                <div id="squadStatus" style="font-size: 0.85rem; margin-top: 15px; color: var(--accent); display: none; padding: 10px; background: rgba(0,0,0,0.5); border-radius: 8px; font-family: monospace;"></div>
+            </div>
+            
+            <h3>Meus Locais Recentes</h3>
+            <div id="mySpotsList" style="margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <!-- JS inject -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Mapa Picker -->
+    <div class="modal-overlay" id="pickerModal" style="z-index: 100000;">
+        <div class="modal-content" style="width: 90%; max-width: 800px; height: 80vh; display: flex; flex-direction: column; padding: 20px;">
+            <h3 style="margin-bottom: 5px;">Selecione a Localização</h3>
+            <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:15px;">Arraste o mapa e clique no local exato da foto.</p>
+            <div id="pickerMap" style="flex-grow: 1; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border);"></div>
+            <div style="display:flex; justify-content: space-between;">
+                <button type="button" class="btn" style="background: transparent; border: 1px solid var(--text-muted);" id="cancelPickerBtn">Cancelar</button>
+                <button type="button" class="btn" id="confirmPickerBtn">Confirmar Localização</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Spotlight -->
+    <div class="modal-overlay" id="spotModal">
+        <div class="modal-content">
+            <button class="modal-close" id="closeModal">&times;</button>
+            <img src="" id="modalImg" class="modal-img">
+            <span class="modal-style-tag" id="modalStyle">Estilo</span>
+            <h2 id="modalTitle" style="margin-bottom: 5px;">Título</h2>
+            <div class="rating" id="modalRating" style="margin-bottom: 10px;">⭐⭐⭐⭐⭐</div>
+            <div class="palette" id="modalPalette" style="margin-bottom: 15px;"></div>
+            
+            <!-- Golden Hour Widget -->
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 20px; display: flex; justify-content: space-around;">
+                <div style="text-align:center;">
+                    <span style="font-size: 1.5rem;">☀️</span>
+                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 5px;">Golden Hour</div>
+                    <div style="font-weight: 600; color: #FFD700;" id="modalGolden">17:45</div>
+                </div>
+                <div style="text-align:center; border-left: 1px solid var(--border); padding-left: 30px;">
+                    <span style="font-size: 1.5rem;">🌤️</span>
+                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 5px;">Clima Hoje</div>
+                    <div style="font-weight: 600;" id="modalWeather">22°C (Luz Suave)</div>
+                </div>
+            </div>
+            
+            <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+                <button class="action-btn" id="modalLikeBtn">❤️ <span id="modalLikeCount">0</span></button>
+                <button class="action-btn" id="modalSaveBtn">📍 Salvar Spot</button>
+                <button class="action-btn" id="shareBtn">🔗 Compartilhar</button>
+                <a href="#" target="_blank" class="action-btn" id="directionsBtn" style="text-decoration: none; color: #fff; background: var(--accent); border-color: var(--accent);">📍 Como Chegar</a>
+            </div>
+            
+            <p id="modalDesc" style="color: var(--text-muted); line-height: 1.6; margin-bottom: 15px;"></p>
+            
+            <!-- EXIF Data -->
+            <div style="display: flex; gap: 15px; justify-content: center; background: rgba(0,0,0,0.4); padding: 10px 15px; border-radius: 8px; margin-bottom: 20px; font-size: 0.85rem; color: #aaa; border: 1px solid var(--border);">
+                <div style="display:flex; align-items:center; gap: 5px;" title="Equipamento">📷 <span id="modalCamera" style="font-weight: 500; color: #fff;">Sony A7III</span></div>
+                <div style="display:flex; align-items:center; gap: 5px;" title="Abertura da Lente">👁️ <span id="modalAperture" style="font-weight: 500; color: #fff;">f/2.8</span></div>
+                <div style="display:flex; align-items:center; gap: 5px;" title="Configuração (ISO / Obturador)">⚙️ <span id="modalIso" style="font-weight: 500; color: #fff;">ISO 400</span></div>
+            </div>
+            
+            <div class="modal-comments" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--border);">
+                <h4 style="margin-bottom: 15px; display: flex; align-items: center; gap: 10px;">💬 Comentários e Dicas</h4>
+                <div id="modalCommentsList" style="margin-bottom: 15px; max-height: 200px; overflow-y: auto; padding-right: 5px;"></div>
+                
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" id="newCommentText" placeholder="Adicione uma dica ou elogio..." style="flex-grow: 1; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,0.3); color: #fff; font-family: 'Outfit';">
+                    <button class="btn" id="sendCommentBtn" style="padding: 10px 20px; border-radius: 8px;">Enviar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+    <script>
+        gsap.registerPlugin(ScrollTrigger);
+
+        // --- Preloader Logic ---
+        window.addEventListener('load', () => {
+            gsap.to('#loaderBar', { width: '100%', duration: 1.5, ease: "power2.inOut", onComplete: () => {
+                gsap.to('#preloader', { y: '-100%', opacity: 0, duration: 1, ease: "power4.inOut", onComplete: () => {
+                    document.getElementById('preloader').style.display = 'none';
+                    // Trigger Hero Animations AFTER preloader finishes
+                    heroTl.play();
+                }});
+            }});
+        });
+
+        // --- 0. TOAST NOTIFICATIONS ---
+        function showToast(message, icon = "✅") {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerHTML = `<span>${icon}</span> <span>${message}</span>`;
+            container.appendChild(toast);
+            
+            gsap.fromTo(toast, { x: 100, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "back.out" });
+            
+            setTimeout(() => {
+                gsap.to(toast, { x: 100, opacity: 0, duration: 0.5, ease: "power3.in", onComplete: () => toast.remove() });
+            }, 3000);
+        }
+
+        // --- Custom Cursor Logic ---
+        const cursorDot = document.querySelector('.cursor-dot');
+        const cursorRing = document.querySelector('.cursor-ring');
+        
+        window.addEventListener('mousemove', (e) => {
+            gsap.to(cursorDot, { x: e.clientX, y: e.clientY, duration: 0.1 });
+            gsap.to(cursorRing, { x: e.clientX, y: e.clientY, duration: 0.4, ease: "power2.out" });
+        });
+        
+        function attachCursorEvents() {
+            document.querySelectorAll('a, button, .spot-card, .tag, .color-btn, input, textarea, select, .hero-img, .modal-img').forEach(el => {
+                el.addEventListener('mouseenter', () => gsap.to(cursorRing, { width: 50, height: 50, borderColor: "#fff", duration: 0.2 }));
+                el.addEventListener('mouseleave', () => gsap.to(cursorRing, { width: 30, height: 30, borderColor: "var(--accent)", duration: 0.2 }));
+            });
+        }
+        
+        // --- Lightbox Logic ---
+        const lightbox = document.getElementById('lightbox');
+        const lightboxImg = document.getElementById('lightboxImg');
+        const modalImg = document.getElementById('modalImg');
+        
+        modalImg.style.cursor = 'zoom-in';
+        modalImg.addEventListener('click', (e) => {
+            lightboxImg.src = e.target.src;
+            lightbox.style.display = 'flex';
+            gsap.fromTo(lightbox, { opacity: 0 }, { opacity: 1, duration: 0.3 });
+            gsap.fromTo(lightboxImg, { scale: 0.8 }, { scale: 1, duration: 0.4, ease: "back.out" });
+        });
+        
+        lightbox.addEventListener('click', () => {
+            gsap.to(lightbox, { opacity: 0, duration: 0.3, onComplete: () => lightbox.style.display = 'none' });
+        });
+
+        // --- 1. LOCAL STORAGE & DATA ---
+        const initialData = [
+            { id: 1, title: "Neon District", desc: "Vibração cyberpunk, perfeito para noite.", coords: [-23.5559, -46.6355], rating: "⭐⭐⭐⭐⭐", image: "https://images.unsplash.com/photo-1555448248-2571daf6344b?auto=format&fit=crop&w=400&q=80", colors: ["#FF0055", "#00FFFF", "#0A0A0A"], style: "Cyberpunk", likes: 142, camera: "Sony A7S III", aperture: "f/1.4", iso: "ISO 800, 1/60s", comments: [{author: "@lucas", text: "Lugar incrível pras fotos noturnas!"}] },
+            { id: 2, title: "Oásis Urbano", desc: "Natureza em contraste com a cidade.", coords: [-23.5874, -46.6576], rating: "⭐⭐⭐⭐", image: "https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=400&q=80", colors: ["#2E472D", "#5B8266", "#AEF78E"], style: "Natureza", likes: 89, camera: "Canon EOS R5", aperture: "f/4.0", iso: "ISO 100, 1/500s", comments: [] },
+            { id: 3, title: "Luzes do Trânsito", desc: "Longa exposição com os faróis.", coords: [-23.5615, -46.6553], rating: "⭐⭐⭐⭐⭐", image: "https://images.unsplash.com/photo-1514924013411-cbf25faa35bb?auto=format&fit=crop&w=400&q=80", colors: ["#FFAE00", "#FF5200", "#1A1A24"], style: "Urbano", likes: 215, camera: "Nikon Z7 II", aperture: "f/11", iso: "ISO 50, 15s", comments: [] },
+            { id: 4, title: "Arquitetura Vintage", desc: "Texturas antigas para retratos clássicos.", coords: [-23.5435, -46.6323], rating: "⭐⭐⭐", image: "https://images.unsplash.com/photo-1493612276216-ee3925520721?auto=format&fit=crop&w=400&q=80", colors: ["#D4A373", "#FAEDCD", "#FEFAE0"], style: "Vintage", likes: 45, camera: "Fujifilm X-T4", aperture: "f/2.8", iso: "ISO 200, 1/250s", comments: [] }
+        ];
+
+        let spots = JSON.parse(localStorage.getItem('photoSpots'));
+        if (!spots) {
+            spots = initialData;
+            localStorage.setItem('photoSpots', JSON.stringify(spots));
+        }
+        
+        let savedSpots = JSON.parse(localStorage.getItem('savedSpots')) || [];
+
+        // --- 2. MAP INIT ---
+        const map = L.map('map', { zoomControl: false }).setView([-23.56, -46.64], 13);
+        const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '&copy; OpenStreetMap & CARTO', maxZoom: 20 }).addTo(map);
+        const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles &copy; Esri', maxZoom: 20 });
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+        document.getElementById('btnDarkMap').addEventListener('click', (e) => {
+            map.removeLayer(satLayer); map.addLayer(darkLayer);
+            e.target.classList.add('active'); document.getElementById('btnSatMap').classList.remove('active');
+        });
+        document.getElementById('btnSatMap').addEventListener('click', (e) => {
+            map.removeLayer(darkLayer); map.addLayer(satLayer);
+            e.target.classList.add('active'); document.getElementById('btnDarkMap').classList.remove('active');
+        });
+
+        let mapMarkers = [];
+
+        // --- 3. CORE LOGIC (RENDER & FILTERS) ---
+        let currentActiveSpotId = null;
+
+        function renderSpots(filteredSpots) {
+            const list = document.getElementById('spotsList');
+            list.innerHTML = '';
+            
+            // Limpa os marcadores do mapa
+            mapMarkers.forEach(m => map.removeLayer(m));
+            mapMarkers = [];
+
+            document.getElementById('spotsCount').innerText = `${filteredSpots.length} locais encontrados`;
+
+            // Encontra o spot mais curtido
+            const topSpot = [...spots].sort((a,b) => (b.likes || 0) - (a.likes || 0))[0];
+            const featuredContainer = document.getElementById('featuredSpotContainer');
+            if(topSpot && filteredSpots.includes(topSpot)) {
+                featuredContainer.innerHTML = `
+                    <div class="featured-spot" id="featuredSpot">
+                        <div class="featured-badge">🔥 Em Destaque</div>
+                        <h3 style="margin-bottom: 5px;">${topSpot.title}</h3>
+                        <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px;">O local mais curtido da comunidade!</p>
+                        <img src="${topSpot.image}" style="width:100%; height:120px; object-fit:cover; border-radius:10px; margin-bottom:10px;">
+                        <div style="font-size: 0.9rem; color: var(--accent);">❤️ ${topSpot.likes} curtidas</div>
+                    </div>
+                `;
+                document.getElementById('featuredSpot').addEventListener('click', () => {
+                    map.flyTo(topSpot.coords, 16, { duration: 1 });
+                    openModal(topSpot);
+                });
+            } else {
+                featuredContainer.innerHTML = '';
+            }
+
+            if(filteredSpots.length === 0) {
+                list.innerHTML = `<p style="color: var(--text-muted); text-align: center; margin-top: 20px;">Nenhum spot encontrado com esses filtros.</p>`;
+                return;
+            }
+
+            filteredSpots.forEach(spot => {
+                // Card Sidebar
+                const card = document.createElement('div');
+                card.className = 'spot-card';
+                const paletteHtml = spot.colors.map(c => `<div class="color-dot" style="background-color: ${c}"></div>`).join('');
+                
+                card.innerHTML = `
+                    <img src="${spot.image}" class="spot-img">
+                    <div class="spot-info">
+                        <h4>${spot.title}</h4>
+                        <div style="font-size: 0.75rem; color: var(--accent); margin-bottom: 3px;">${spot.style}</div>
+                        <div class="rating">${spot.rating}</div>
+                        <div class="palette">${paletteHtml}</div>
+                        <div class="spot-card-actions">
+                            <button class="action-btn like-btn" data-id="${spot.id}">❤️ <span class="like-count">${spot.likes || 0}</span></button>
+                            <button class="action-btn save-btn" data-id="${spot.id}" title="Salvar para Depois">${savedSpots.includes(spot.id) ? '📌' : '📍'}</button>
+                            <span style="display:flex; align-items:center; font-size: 0.8rem; color: var(--text-muted)">💬 ${spot.comments ? spot.comments.length : 0}</span>
+                        </div>
+                    </div>
+                `;
+                list.appendChild(card);
+
+                // Add Like Event
+                const likeBtn = card.querySelector('.like-btn');
+                likeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation(); 
+                    spot.likes = (spot.likes || 0) + 1;
+                    localStorage.setItem('photoSpots', JSON.stringify(spots));
+                    likeBtn.querySelector('.like-count').innerText = spot.likes;
+                    likeBtn.classList.add('liked');
+                    gsap.fromTo(likeBtn, { scale: 1.5 }, { scale: 1, duration: 0.3, ease: "back.out" });
+                });
+
+                // Add Save Event
+                const saveBtn = card.querySelector('.save-btn');
+                saveBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if(savedSpots.includes(spot.id)) {
+                        savedSpots = savedSpots.filter(id => id !== spot.id);
+                        saveBtn.innerHTML = '📍';
+                        showToast("Spot removido dos salvos.", "🗑️");
+                    } else {
+                        savedSpots.push(spot.id);
+                        saveBtn.innerHTML = '📌';
+                        showToast("Spot salvo com sucesso!", "📌");
+                    }
+                    localStorage.setItem('savedSpots', JSON.stringify(savedSpots));
+                    if(document.getElementById('showSavedOnly').checked) applyFilters();
+                });
+
+                // Map Marker
+                const customIcon = L.divIcon({ className: 'custom-marker', html: `<div class="marker-pin" style="background-image: url('${spot.image}')"></div>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+                const marker = L.marker(spot.coords, { icon: customIcon }).addTo(map);
+                
+                // Adicionando Tooltip Profissional
+                marker.bindTooltip(`
+                    <div style="text-align:center; font-family:'Outfit';">
+                        <strong style="color:var(--accent); font-size:1.1rem;">${spot.title}</strong><br>
+                        <span style="font-size:0.9rem;">${spot.rating}</span><br>
+                        <span style="font-size:0.8rem; color:#888;">${spot.likes || 0} Curtidas</span>
+                    </div>
+                `, { direction: 'top', offset: [0, -20], className: 'custom-tooltip' });
+                
+                mapMarkers.push(marker);
+                
+                card.addEventListener('click', () => {
+                    map.flyTo(spot.coords, 16, { duration: 1 });
+                    gsap.fromTo(card, { scale: 0.95 }, { scale: 1, duration: 0.3, ease: "back.out" });
+                    openModal(spot);
+                });
+                
+                marker.on('click', () => openModal(spot));
+                
+                // 3D Tilt Effect on Hover
+                card.addEventListener('mousemove', (e) => {
+                    const rect = card.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    const centerX = rect.width / 2;
+                    const centerY = rect.height / 2;
+                    const rotateX = ((y - centerY) / centerY) * -12;
+                    const rotateY = ((x - centerX) / centerX) * 12;
+                    gsap.to(card, { rotationX: rotateX, rotationY: rotateY, transformPerspective: 600, duration: 0.4 });
+                });
+                card.addEventListener('mouseleave', () => {
+                    gsap.to(card, { rotationX: 0, rotationY: 0, duration: 0.6, ease: "power2.out" });
+                });
+            });
+            
+            attachCursorEvents(); // Re-attach events for new DOM elements
+        }
+
+        // Filters State
+        let selectedColor = null;
+        let selectedStyle = null;
+        let searchText = "";
+
+        function applyFilters() {
+            let res = spots;
+            if (selectedColor) {
+                res = res.filter(s => s.colors.includes(selectedColor));
+            }
+            if (selectedStyle) {
+                res = res.filter(s => s.style === selectedStyle);
+            }
+            if (searchText) {
+                res = res.filter(s => s.title.toLowerCase().includes(searchText) || s.desc.toLowerCase().includes(searchText));
+            }
+            if (document.getElementById('showSavedOnly').checked) {
+                res = res.filter(s => savedSpots.includes(s.id));
+            }
+            renderSpots(res);
+            
+            // Handle Clear Buttons visibility
+            document.getElementById('clearColorFilter').style.display = selectedColor ? 'block' : 'none';
+            document.getElementById('clearStyleFilter').style.display = selectedStyle ? 'block' : 'none';
+        }
+
+        // Filter Events
+        document.querySelectorAll('.color-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                selectedColor = btn.getAttribute('data-color');
+                applyFilters();
+                window.location.href = "#mapa"; // Auto scroll
+            });
+        });
+
+        document.querySelectorAll('.tag').forEach(tag => {
+            tag.addEventListener('click', (e) => {
+                document.querySelectorAll('.tag').forEach(t => t.classList.remove('active'));
+                tag.classList.add('active');
+                selectedStyle = tag.getAttribute('data-style');
+                applyFilters();
+                window.location.href = "#mapa";
+            });
+        });
+
+        document.getElementById('clearColorFilter').addEventListener('click', () => {
+            selectedColor = null;
+            document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+            applyFilters();
+        });
+
+        document.getElementById('clearStyleFilter').addEventListener('click', () => {
+            selectedStyle = null;
+            document.querySelectorAll('.tag').forEach(t => t.classList.remove('active'));
+            applyFilters();
+        });
+
+        // Text Search
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            searchText = e.target.value.toLowerCase();
+            applyFilters();
+        });
+
+        // Checkbox Mostrar Salvos
+        document.getElementById('showSavedOnly').addEventListener('change', () => {
+            applyFilters();
+            if(document.getElementById('showSavedOnly').checked) {
+                window.location.href = "#mapa";
+            }
+        });
+
+        // Geolocation "Near Me"
+        let userMarker = null;
+        document.getElementById('nearMeBtn').addEventListener('click', () => {
+            if(navigator.geolocation) {
+                document.getElementById('nearMeBtn').innerText = "⏳";
+                navigator.geolocation.getCurrentPosition(position => {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    map.flyTo([lat, lng], 13, {duration: 1.5});
+                    
+                    if(userMarker) map.removeLayer(userMarker);
+                    
+                    const userIcon = L.divIcon({ className: 'custom-marker', html: `<div style="width:16px;height:16px;background:var(--accent);border-radius:50%;border:3px solid #fff;box-shadow:0 0 15px var(--accent);"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
+                    userMarker = L.marker([lat, lng], {icon: userIcon}).addTo(map);
+                    
+                    showToast("Localização encontrada!", "📍");
+                }, () => {
+                    showToast("Erro ao acessar sua localização.", "❌");
+                    document.getElementById('nearMeBtn').innerText = "📍";
+                });
+            } else {
+                showToast("Geolocalização não suportada.", "❌");
+            }
+        });
+
+        // --- 4. ADD NEW SPOT (LOCAL STORAGE) ---
+        document.getElementById('addForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            // Gera cores aleatórias baseadas na paleta default se não houver backend
+            const randomColor = () => ['#FF0055', '#00FFFF', '#FFD700', '#2E472D', '#0A0A0A', '#D4A373'][Math.floor(Math.random() * 6)];
+            
+            // Lógica do Picker de Mapa
+            let lat = document.getElementById('newLat').value || ( -23.55 + (Math.random() * 0.1 - 0.05) );
+            let lng = document.getElementById('newLng').value || ( -46.63 + (Math.random() * 0.1 - 0.05) );
+            
+            // Lógica da Nota Visual (Stars)
+            let ratingNum = parseInt(document.getElementById('newRating').value);
+            let ratingStr = "⭐".repeat(ratingNum);
+
+            const newSpot = {
+                id: Date.now(),
+                title: document.getElementById('newName').value,
+                image: document.getElementById('newImage').value,
+                desc: document.getElementById('newDesc').value,
+                style: document.getElementById('newStyle').value,
+                camera: document.getElementById('newCamera').value || "Não informada",
+                aperture: document.getElementById('newAperture').value || "-",
+                iso: document.getElementById('newIso').value || "-",
+                rating: ratingStr,
+                coords: [lat, lng],
+                colors: [randomColor(), randomColor()],
+                likes: 0,
+                comments: []
+            };
+
+            spots.unshift(newSpot);
+            localStorage.setItem('photoSpots', JSON.stringify(spots));
+            
+            // Efeito Flash de Câmera
+            document.getElementById('flashOverlay').style.display = 'block';
+            gsap.fromTo('#flashOverlay', { opacity: 1 }, { opacity: 0, duration: 1.5, ease: "power2.out", onComplete: () => {
+                document.getElementById('flashOverlay').style.display = 'none';
+            }});
+            
+            // Reset form & show
+            e.target.reset();
+            showToast("Spot publicado com sucesso!", "🗺️");
+            
+            // Clear filters to ensure it shows up
+            selectedColor = null; selectedStyle = null;
+            document.querySelectorAll('.color-btn, .tag').forEach(el => el.classList.remove('active'));
+            applyFilters();
+            
+            window.location.href = "#mapa";
+        });
+
+        // --- 4.5 PROFILE & OPENSQUAD AI ---
+        const profileModal = document.getElementById('profileModal');
+        
+        document.getElementById('openProfileBtn').addEventListener('click', (e) => {
+            e.preventDefault();
+            
+            // Simula estatísticas do usuário (pegando os 2 primeiros spots como se fossem dele)
+            const mySpots = spots.slice(0, 2);
+            document.getElementById('userSpotsCount').innerText = mySpots.length;
+            document.getElementById('userLikesCount').innerText = mySpots.reduce((acc, s) => acc + (s.likes||0), 0);
+            
+            const list = document.getElementById('mySpotsList');
+            list.innerHTML = mySpots.map(s => `
+                <div style="background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px; display:flex; gap: 10px; align-items:center;">
+                    <img src="${s.image}" style="width: 50px; height: 50px; border-radius: 6px; object-fit: cover;">
+                    <div><div style="font-weight: 600; font-size: 0.9rem;">${s.title}</div><div style="font-size: 0.8rem; color: var(--accent)">❤️ ${s.likes}</div></div>
+                </div>
+            `).join('');
+
+            profileModal.style.display = 'flex';
+            gsap.to(profileModal, { opacity: 1, duration: 0.3 });
+            gsap.fromTo(profileModal.querySelector('.modal-content'), { y: 50, scale: 0.95 }, { y: 0, scale: 1, duration: 0.4, ease: "back.out" });
+        });
+        
+        document.getElementById('closeProfileModal').addEventListener('click', () => {
+            gsap.to(profileModal.querySelector('.modal-content'), { y: 50, scale: 0.95, duration: 0.3 });
+            gsap.to(profileModal, { opacity: 0, duration: 0.3, onComplete: () => profileModal.style.display = 'none' });
+        });
+
+        // Opensquad AI Simulation
+        document.getElementById('startSquadBtn').addEventListener('click', () => {
+            const btn = document.getElementById('startSquadBtn');
+            const status = document.getElementById('squadStatus');
+            btn.style.display = 'none';
+            status.style.display = 'block';
+            
+            const logs = [
+                "[Agente Pesquisador] Acessando Instagram via API...",
+                "[Agente Pesquisador] Filtrando imagens com hashtag local...",
+                "[Agente Curador] Analisando 14 fotos. Encontrado local com luz ideal.",
+                "[Agente Designer] Extraindo paleta de cores dominante da foto...",
+                "[Opensquad] Novo Spot adicionado ao banco de dados com sucesso!"
+            ];
+            
+            let i = 0;
+            status.innerHTML = "Iniciando Opensquad...";
+            
+            const interval = setInterval(() => {
+                if(i < logs.length) {
+                    status.innerHTML += `<br>> ${logs[i]}`;
+                    i++;
+                } else {
+                    clearInterval(interval);
+                    status.innerHTML += `<br><br><span style="color:#fff;">Processo concluído! Feche o perfil e veja o mapa.</span>`;
+                    
+            // Opensquad AI Spot Extra
+                    const aiSpot = {
+                        id: Date.now(), title: "Spot da IA (Beco Oculto)", desc: "Spot descoberto automaticamente pela IA do Opensquad analisando fotos da comunidade.",
+                        style: "Arquitetura", rating: "⭐⭐⭐⭐⭐", coords: [-23.5489, -46.6388],
+                        image: "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=400&q=80",
+                        colors: ["#515A47", "#D7C9AA", "#7B2CBF"], likes: 12, camera: "IA Extracted", aperture: "f/2.0", iso: "ISO 200", comments: [{author: "@opensquad_bot", text: "Local encontrado via Inteligência Artificial! 🤖"}]
+                    };
+                    spots.unshift(aiSpot);
+                    localStorage.setItem('photoSpots', JSON.stringify(spots));
+                    renderSpots(spots);
+                }
+            }, 1200);
+        });
+
+        // --- 5. MODAL (DETAILS PAGE) ---
+        const modal = document.getElementById('spotModal');
+        const closeModalBtn = document.getElementById('closeModal');
+
+        function openModal(spot) {
+            currentActiveSpotId = spot.id;
+            document.getElementById('modalImg').src = spot.image;
+            document.getElementById('modalTitle').innerText = spot.title;
+            document.getElementById('modalDesc').innerText = spot.desc;
+            document.getElementById('modalRating').innerText = spot.rating;
+            document.getElementById('modalStyle').innerText = spot.style;
+            
+            document.getElementById('modalPalette').innerHTML = spot.colors.map(c => `<div class="color-dot" style="background-color: ${c}; width:20px; height:20px;"></div>`).join('');
+            
+            // Like do Modal
+            const modalLikeCount = document.getElementById('modalLikeCount');
+            const modalLikeBtn = document.getElementById('modalLikeBtn');
+            modalLikeCount.innerText = spot.likes || 0;
+            
+            // Remove listeners antigos do botão de like clonando-o
+            const newLikeBtn = modalLikeBtn.cloneNode(true);
+            modalLikeBtn.parentNode.replaceChild(newLikeBtn, modalLikeBtn);
+            
+            newLikeBtn.addEventListener('click', () => {
+                spot.likes = (spot.likes || 0) + 1;
+                localStorage.setItem('photoSpots', JSON.stringify(spots));
+                document.getElementById('modalLikeCount').innerText = spot.likes;
+                newLikeBtn.classList.add('liked');
+                gsap.fromTo(newLikeBtn, { scale: 1.5 }, { scale: 1, duration: 0.3, ease: "back.out" });
+                // Atualiza a lista por trás
+                renderSpots(spots);
+            });
+
+            // Lógica de Salvar do Modal
+            const modalSaveBtn = document.getElementById('modalSaveBtn');
+            modalSaveBtn.innerHTML = savedSpots.includes(spot.id) ? '📌 Salvo' : '📍 Salvar Spot';
+            
+            const newSaveBtn = modalSaveBtn.cloneNode(true);
+            modalSaveBtn.parentNode.replaceChild(newSaveBtn, modalSaveBtn);
+            
+            newSaveBtn.addEventListener('click', () => {
+                if(savedSpots.includes(spot.id)) {
+                    savedSpots = savedSpots.filter(id => id !== spot.id);
+                    newSaveBtn.innerHTML = '📍 Salvar Spot';
+                    showToast("Spot removido dos salvos.", "🗑️");
+                } else {
+                    savedSpots.push(spot.id);
+                    newSaveBtn.innerHTML = '📌 Salvo';
+                    showToast("Spot salvo para depois!", "📌");
+                }
+                localStorage.setItem('savedSpots', JSON.stringify(savedSpots));
+                renderSpots(spots); // Refresh heart/pin status on sidebar
+                if(document.getElementById('showSavedOnly').checked) applyFilters();
+            });
+
+            // Compartilhar
+            document.getElementById('shareBtn').onclick = () => {
+                navigator.clipboard.writeText(window.location.href + "?spot=" + spot.id);
+                showToast("Link copiado para a área de transferência!", "🔗");
+            };
+            
+            // Como chegar
+            document.getElementById('directionsBtn').href = `https://www.google.com/maps/dir/?api=1&destination=${spot.coords[0]},${spot.coords[1]}`;
+            
+            // Dynamic Fake Weather based on coordinates
+            const weathers = ["Ensolarado ☀️", "Nublado ☁️", "Chuva Leve 🌧️", "Tempo Limpo 🌙", "Névoa 🌫️", "Dourado (Golden) 🌅"];
+            const randomWeather = weathers[Math.abs(Math.floor((spot.coords[0] * 100) + (spot.coords[1] * 100))) % weathers.length];
+            const temp = 15 + (Math.abs(Math.floor(spot.coords[1] * 10)) % 18);
+            document.getElementById('modalWeather').innerText = `${temp}°C - ${randomWeather}`;
+            
+            // EXIF
+            document.getElementById('modalCamera').innerText = spot.camera || "Não informada";
+            document.getElementById('modalAperture').innerText = spot.aperture || "-";
+            document.getElementById('modalIso').innerText = spot.iso || "-";
+
+            // Comments Logic
+            const renderCommentsList = () => {
+                const list = document.getElementById('modalCommentsList');
+                if(!spot.comments || spot.comments.length === 0) {
+                    list.innerHTML = `<div style="color:var(--text-muted); font-size: 0.9rem; padding: 10px; text-align: center;">Nenhum comentário ainda. Seja o primeiro a deixar uma dica!</div>`;
+                    return;
+                }
+                list.innerHTML = spot.comments.map(c => `
+                    <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; margin-bottom: 10px; border-left: 3px solid var(--accent);">
+                        <div style="font-weight: 600; font-size: 0.85rem; color: var(--accent); margin-bottom: 4px;">${c.author}</div>
+                        <div style="font-size: 0.9rem; color: #eee; line-height: 1.4;">${c.text}</div>
+                    </div>
+                `).join('');
+                list.scrollTop = list.scrollHeight;
+            };
+            
+            renderCommentsList();
+            
+            const sendBtn = document.getElementById('sendCommentBtn');
+            const newSendBtn = sendBtn.cloneNode(true);
+            sendBtn.parentNode.replaceChild(newSendBtn, sendBtn);
+            
+            newSendBtn.addEventListener('click', () => {
+                const txt = document.getElementById('newCommentText').value;
+                if(!txt.trim()) return;
+                
+                if(!spot.comments) spot.comments = [];
+                spot.comments.push({ author: "Você (Membro)", text: txt });
+                
+                localStorage.setItem('photoSpots', JSON.stringify(spots));
+                document.getElementById('newCommentText').value = '';
+                
+                renderCommentsList();
+                renderSpots(spots); // Refresh comment count on sidebar
+                showToast("Comentário publicado!", "💬");
+            });
+
+            modal.style.display = 'flex';
+            gsap.to(modal, { opacity: 1, duration: 0.3 });
+            gsap.fromTo('.modal-content', { y: 50, scale: 0.95 }, { y: 0, scale: 1, duration: 0.4, ease: "back.out" });
+        }
+
+        closeModalBtn.addEventListener('click', () => {
+            gsap.to('.modal-content', { y: 50, scale: 0.95, duration: 0.3 });
+            gsap.to(modal, { opacity: 0, duration: 0.3, onComplete: () => modal.style.display = 'none' });
+        });
+
+
+
+        // --- 6. INIT ---
+        renderSpots(spots);
+        attachCursorEvents();
+
+        // --- 7. GSAP EXTREME ANIMATIONS ---
+        
+        // Garante que tudo que está escondido pelo CSS inicial fique visível para a animação assumir
+        gsap.set(".nav-anim, .hero-text, .img-1, .img-2, .gsap-reveal, .gsap-stagger, .map-sidebar, .map-container", { visibility: "visible" });
+
+        // Hero Intro Timeline (Pausada inicialmente até o preloader terminar)
+        const heroTl = gsap.timeline({ paused: true });
+        heroTl.fromTo(".nav-anim", { y: -100, opacity: 0 }, { y: 0, opacity: 1, duration: 1, ease: "power3.out" })
+              .fromTo(".hero-text", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.15, ease: "power2.out" }, "-=0.5")
+              .fromTo(".img-1", { x: 50, y: 50, opacity: 0, rotation: 10 }, { x: 0, y: 0, opacity: 1, rotation: 5, duration: 1.5, ease: "power3.out" }, "-=0.6")
+              .fromTo(".img-2", { x: -30, y: 80, opacity: 0, rotation: -10 }, { x: 0, y: 0, opacity: 1, rotation: -5, duration: 1.5, ease: "power3.out" }, "-=1.2");
+
+        // Parallax Suave e Imersivo no Hero
+        gsap.to(".img-1", { y: -80, rotation: 0, ease: "none", scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: 1 }});
+        gsap.to(".img-2", { y: -120, rotation: -10, ease: "none", scrollTrigger: { trigger: ".hero", start: "top top", end: "bottom top", scrub: 1 }});
+
+        // Filtros: Título e Caixas vindo de direções opostas
+        gsap.fromTo(".filters-sec .gsap-reveal", 
+            { y: 100, opacity: 0 }, 
+            { y: 0, opacity: 1, duration: 1, ease: "back.out(1.5)", scrollTrigger: { trigger: ".filters-sec", start: "top 75%" }}
+        );
+        
+        gsap.fromTo(".gsap-stagger", 
+            { x: -100, opacity: 0, rotationY: -45 }, 
+            { x: 0, opacity: 1, rotationY: 0, duration: 1, stagger: 0.2, ease: "power3.out", scrollTrigger: { trigger: ".filters-grid", start: "top 80%" }}
+        );
+
+        // Map Section: Sidebar desliza com força, Mapa da um zoom in dramático
+        const mapTl = gsap.timeline({ scrollTrigger: { trigger: ".map-section", start: "top 70%" } });
+        mapTl.fromTo(".map-sidebar", { x: -500, opacity: 0 }, { x: 0, opacity: 1, duration: 1, ease: "power4.out" })
+             .fromTo(".map-container", { scale: 0.8, opacity: 0, borderRadius: "50%" }, { scale: 1, opacity: 1, borderRadius: "0%", duration: 1.5, ease: "power3.inOut" }, "-=0.5");
+
+        // Add Section: Container sobe e balança
+        gsap.fromTo(".add-section .gsap-reveal", 
+            { y: 150, opacity: 0, scale: 0.9 }, 
+            { y: 0, opacity: 1, scale: 1, duration: 1.2, stagger: 0.3, ease: "elastic.out(1, 0.75)", scrollTrigger: { trigger: ".add-section", start: "top 80%" }}
+        );
+
+        // Animação contínua (flutuando) nos botões de cor
+        gsap.to(".gsap-color", { 
+            y: -5, duration: 1.5, stagger: 0.1, yoyo: true, repeat: -1, ease: "sine.inOut" 
+        });
+
+        // --- 8. PROFESSIONAL FEATURES & UX LOGIC ---
+
+        // Menu Mobile Toggle
+        document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+            document.getElementById('navLinks').classList.toggle('active');
+        });
+
+        // Fechar menu mobile ao clicar em link
+        document.querySelectorAll('.nav-links a').forEach(link => {
+            link.addEventListener('click', () => document.getElementById('navLinks').classList.remove('active'));
+        });
+
+        // Image Live Preview
+        document.getElementById('newImage').addEventListener('input', (e) => {
+            const preview = document.getElementById('imagePreview');
+            const url = e.target.value;
+            if(url.match(/\.(jpeg|jpg|gif|png)$/) || url.includes('unsplash.com')) {
+                preview.src = url;
+                preview.style.display = 'block';
+                gsap.fromTo(preview, { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5 });
+            } else {
+                preview.style.display = 'none';
+            }
+        });
+
+        // Star Rating Interativo
+        const stars = document.querySelectorAll('.star-rating span');
+        stars.forEach(star => {
+            star.addEventListener('click', (e) => {
+                const val = e.target.getAttribute('data-val');
+                document.getElementById('newRating').value = val;
+                stars.forEach(s => s.classList.remove('active'));
+                e.target.classList.add('active');
+            });
+        });
+
+        // Interativo Map Picker Logic
+        const pickerModal = document.getElementById('pickerModal');
+        let pickerMap = null;
+        let pickerMarker = null;
+
+        document.getElementById('openPickerBtn').addEventListener('click', () => {
+            pickerModal.style.display = 'flex';
+            gsap.fromTo('.modal-content', { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3 });
+            
+            if(!pickerMap) {
+                pickerMap = L.map('pickerMap').setView([-23.56, -46.64], 12);
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(pickerMap);
+                
+                pickerMap.on('click', function(e) {
+                    if(pickerMarker) pickerMap.removeLayer(pickerMarker);
+                    pickerMarker = L.marker(e.latlng).addTo(pickerMap);
+                    document.getElementById('newLat').value = e.latlng.lat;
+                    document.getElementById('newLng').value = e.latlng.lng;
+                });
+            }
+            setTimeout(() => pickerMap.invalidateSize(), 100); // Fix Leaflet render bug in modals
+        });
+
+        document.getElementById('cancelPickerBtn').addEventListener('click', () => {
+            pickerModal.style.display = 'none';
+        });
+
+        document.getElementById('confirmPickerBtn').addEventListener('click', () => {
+            const lat = document.getElementById('newLat').value;
+            const lng = document.getElementById('newLng').value;
+            if(lat && lng) {
+                document.getElementById('locationPreview').innerText = `Coordenadas Salvas: ${parseFloat(lat).toFixed(4)}, ${parseFloat(lng).toFixed(4)}`;
+                document.getElementById('locationPreview').style.color = '#00FF00';
+            }
+            pickerModal.style.display = 'none';
+        });
+
+        // Focus Mode / Expandir Mapa
+        document.getElementById('focusModeBtn').addEventListener('click', (e) => {
+            const mapSec = document.querySelector('.map-section');
+            mapSec.classList.toggle('focus-mode');
+            setTimeout(() => map.invalidateSize(), 300);
+            e.target.innerHTML = mapSec.classList.contains('focus-mode') ? '⛶ Reduzir' : '⛶ Expandir';
+        });
+
+        // Centralizar Mapa (FitBounds)
+        document.getElementById('recenterBtn').addEventListener('click', () => {
+            if(mapMarkers.length > 0) {
+                const group = new L.featureGroup(mapMarkers);
+                map.flyToBounds(group.getBounds(), { padding: [50, 50], duration: 1.5 });
+            } else {
+                showToast("Nenhum marcador no mapa para centralizar.", "⚠️");
+            }
+        });
+
+        // --- 9. CUSTOM CONTEXT MENU (RIGHT CLICK) ---
+        let lastRightClickLatLng = null;
+
+        map.on('contextmenu', (e) => {
+            lastRightClickLatLng = e.latlng;
+            showContextMenu(e.originalEvent.clientX, e.originalEvent.clientY);
+        });
+
+        document.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if(!e.target.closest('#map')) {
+                lastRightClickLatLng = null;
+                showContextMenu(e.clientX, e.clientY);
+            }
+        });
+
+        function showContextMenu(x, y) {
+            const menu = document.getElementById('customContextMenu');
+            menu.style.display = 'block';
+            
+            // Evita que o menu saia da tela
+            const menuWidth = menu.offsetWidth;
+            const menuHeight = menu.offsetHeight;
+            if(x + menuWidth > window.innerWidth) x = window.innerWidth - menuWidth - 10;
+            if(y + menuHeight > window.innerHeight) y = window.innerHeight - menuHeight - 10;
+            
+            menu.style.left = x + 'px';
+            menu.style.top = y + 'px';
+            gsap.fromTo(menu, { opacity:0, scale:0.8, transformOrigin:"top left" }, { opacity:1, scale:1, duration:0.2, ease:"back.out" });
+        }
+
+        document.addEventListener('click', (e) => {
+            if(!e.target.closest('#customContextMenu')) {
+                document.getElementById('customContextMenu').style.display = 'none';
+            }
+        });
+
+        document.getElementById('menuCopyCoords').addEventListener('click', () => {
+            if(lastRightClickLatLng) {
+                navigator.clipboard.writeText(`${lastRightClickLatLng.lat}, ${lastRightClickLatLng.lng}`);
+                showToast("Coordenadas GPS copiadas!", "📋");
+            } else {
+                showToast("Clique com o botão direito no mapa para pegar as coordenadas.", "ℹ️");
+            }
+            document.getElementById('customContextMenu').style.display = 'none';
+        });
+
+        document.getElementById('menuAddSpot').addEventListener('click', () => {
+            window.location.href = "#cadastrar";
+            if(lastRightClickLatLng) {
+                document.getElementById('newLat').value = lastRightClickLatLng.lat;
+                document.getElementById('newLng').value = lastRightClickLatLng.lng;
+                document.getElementById('locationPreview').innerText = `Coordenadas do clique inseridas automaticamente!`;
+                document.getElementById('locationPreview').style.color = '#00FF00';
+            }
+            document.getElementById('customContextMenu').style.display = 'none';
+        });
+
+        document.getElementById('menuRecenter').addEventListener('click', () => {
+            document.getElementById('recenterBtn').click();
+            document.getElementById('customContextMenu').style.display = 'none';
+        });
+
+    </script>
+</body>
+</html>
